@@ -2,6 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Panel Creality SparkX i7</title>
 <style>
@@ -306,7 +307,7 @@ function jobs(ps){
 
 // ---------- Conexión: servidor local o demo en el navegador ----------
 const QS=new URLSearchParams(location.search);
-const ON_PAGES=/github\.io$/.test(location.hostname);
+const ON_PAGES=QS.has('hosted')||(location.protocol!=='file:'&&!/^(localhost|127\.|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\])|\.local$/.test(location.hostname));
 const API=(QS.get('api')||(ON_PAGES?'http://localhost:8765':'')).replace(/\/$/,'');
 const FORCE_DEMO=QS.has('demo');
 const T0=Date.now()/1000;
