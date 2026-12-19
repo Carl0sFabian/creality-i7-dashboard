@@ -79,7 +79,7 @@ td{padding:8px;border-top:1px solid var(--line);font-variant-numeric:tabular-num
 </head>
 <body>
 <header>
-  <h1>Panel Creality SparkX i7</h1><span id="demo" class="demo" hidden>DEMO</span>
+  <h1>Panel Creality SparkX i7</h1><span id="demo" class="demo" hidden>DEMO</span><button id="cfg" title="Cambiar IP de las impresoras" style="display:none;background:none;border:1px solid var(--line);color:var(--mut);border-radius:6px;padding:2px 8px;cursor:pointer" onclick="editPrinters()">⚙ IP impresoras</button>
   <div class="sp"></div><div class="clock" id="clock"></div>
 </header>
 <main>
@@ -242,7 +242,8 @@ function setupCam(el,p){
   const base=API+'/cam/'+p.id;
   if(c.type==='demo'){say('',true);let d=$('.camdemo',el);if(!d){d=document.createElement('div');d.className='camdemo';d.innerHTML='<i>● EN VIVO · DEMO</i><b></b>';$('.cam',el).appendChild(d)}d.style.display='block';return}
   const dd=$('.camdemo',el);if(dd)dd.style.display='none';
-  if(c.type==='mjpeg'){say('Conectando…');img.onload=()=>{say('',true);img.style.display='block'};img.onerror=()=>say('No se pudo abrir el video de la cámara.');img.src=base+'/stream'}
+  if(c.type==='direct'){say('Conectando…');img.onload=()=>{say('',true);img.style.display='block'};img.onerror=()=>say('No se pudo abrir la cámara directamente. Ábrela desde Fluidd.');img.src=c.url}
+  else if(c.type==='mjpeg'){say('Conectando…');img.onload=()=>{say('',true);img.style.display='block'};img.onerror=()=>say('No se pudo abrir el video de la cámara.');img.src=base+'/stream'}
   else if(c.type==='snapshot'){say('Conectando…');const f=()=>{img.src=base+'/snapshot?'+Date.now()};img.onload=()=>{say('',true);img.style.display='block'};f();el._cam.t=setInterval(f,1200)}
   else if(c.type==='webrtc'){say('Conectando cámara (WebRTC)…');startRTC(el,p.id,vid,say)}
   else if(!p.online)say('Impresora sin conexión.');
@@ -322,18 +323,61 @@ function demoData(){
     extras:{cfs:{temperature:31.5,humidity:24+i*3,slots}},history:hist,totals:{total_jobs:87-i*12,total_print_time:600000-i*85000,total_filament_used:1.9e6-i*3e5,longest_job:52000},
     fluidd:'#',series:[],cam:{type:'demo'}});
   return {demo:true,printers:[mk(0,'SparkX i7 #1',true,(t*.004)%1,'Soporte_auriculares_PLA.gcode'),mk(1,'SparkX i7 #2',(Math.floor(t/40)%2)===0,((t*.004+.37)%1),'Engranaje_planetario_0.2mm.gcode')]}}
+
+// ---------- Modo directo: el navegador lee las impresoras (sin servidor) ----------
+const LS=(()=>{try{localStorage.getItem('x');return localStorage}catch(e){return{getItem(){return null},setItem(){}}}})();
+function getPrinters(){try{const v=JSON.parse(LS.getItem('printers')||'null');if(Array.isArray(v)&&v.length)return v}catch(e){}
+  return [{id:'i7-1',name:'SparkX i7 #1',ip:'192.168.1.25'},{id:'i7-2',name:'SparkX i7 #2',ip:'192.168.1.26'}]}
+function editPrinters(){
+  const cur=getPrinters().map(p=>p.ip).join(', ');
+  const v=prompt('IP de cada impresora, separadas por coma (ej: 192.168.1.25, 192.168.1.26)',cur);if(!v)return;
+  const ips=v.split(',').map(s=>s.trim()).filter(Boolean);
+  LS.setItem('printers',JSON.stringify(ips.map((ip,i)=>({id:'i7-'+(i+1),name:'SparkX i7 #'+(i+1),ip}))));location.reload()}
+const DIR={};let DIRERR='';
+const hp=ip=>ip.includes(':')?ip:ip+':7125';
+async function mg(ip,path){
+  const o={cache:'no-store',signal:AbortSignal.timeout(3500)};if(!/^(127\.|localhost)/.test(ip))o.targetAddressSpace='local';
+  const r=await fetch(`http://${hp(ip)}${path}`,o);
+  if(!r.ok)throw new Error('HTTP '+r.status);return (await r.json()).result}
+const BASEOBJ=['print_stats','display_status','virtual_sdcard','extruder','heater_bed','fan','gcode_move','motion_report'];
+const EXTRA_RE=/box|cfs|filament|material|chamber|temperature_sensor|heater_generic|temperature_fan/i;
+async function directOne(p){
+  const S=DIR[p.id]=DIR[p.id]||{series:[],t0:0,t1:0},now=Date.now(),host=p.ip.split(':')[0];
+  if(!S.objs||now-S.t0>60000){const l=(await mg(p.ip,'/printer/objects/list')).objects;S.objs=l.filter(o=>BASEOBJ.includes(o)||EXTRA_RE.test(o));S.t0=now}
+  const st=(await mg(p.ip,'/printer/objects/query?'+S.objs.map(encodeURIComponent).join('&'))).status;
+  if(now-S.t1>30000){S.t1=now;
+    try{S.hist=(await mg(p.ip,'/server/history/list?limit=8&order=desc')).jobs;S.tot=(await mg(p.ip,'/server/history/totals')).job_totals}catch(e){}
+    if(!S.cam){try{const w=(await mg(p.ip,'/server/webcams/list')).webcams||[];const m=w.find(x=>!/webrtc/i.test(x.service||''));
+      if(m&&m.stream_url){const u=m.stream_url;S.cam={type:'direct',url:u.startsWith('http')?u:`http://${host}:4408${u.startsWith('/')?'':'/'}${u}`}}
+      else S.cam={type:'direct',url:`http://${host}:8080/?action=stream`}}catch(e){}}}
+  const ps=st.print_stats||{},ds=st.display_status||{},vs=st.virtual_sdcard||{},ex=st.extruder||{},bd=st.heater_bed||{},mr=st.motion_report||{},gm=st.gcode_move||{},fn=st.fan||{};
+  const extras={};for(const [k,v] of Object.entries(st))if(!BASEOBJ.includes(k))extras[k]=v;
+  let chamber=null;for(const [k,v] of Object.entries(extras))if(/chamber/i.test(k)&&v&&v.temperature!=null){chamber={c:v.temperature,t:v.target};break}
+  const state=ps.state||'standby',prog=vs.progress??ds.progress??0,dur=ps.print_duration||0,info=ps.info||{},pos=gm.gcode_position||[0,0,0,0];
+  S.series.push([ex.temperature,bd.temperature,chamber&&chamber.c]);if(S.series.length>150)S.series.shift();
+  return {id:p.id,name:p.name,ip:p.ip,online:true,state,filename:ps.filename||'',progress:prog,print_duration:dur,eta:(state==='printing'&&prog>.01)?dur/prog-dur:null,
+    layer:info.current_layer,total_layer:info.total_layer,nozzle:{c:ex.temperature,t:ex.target},bed:{c:bd.temperature,t:bd.target},chamber,
+    speed:mr.live_velocity,fan:fn.speed,z:pos[2],filament_mm:ps.filament_used||0,extras,history:S.hist||[],totals:S.tot||{},
+    cam:S.cam||{type:null,tried:[]},fluidd:`http://${host}:4408`,series:S.series}}
 const SER={};
 async function getStatus(){
   if(!FORCE_DEMO){
+    if(ON_PAGES){
+      const rs=await Promise.all(getPrinters().map(async p=>{try{return await directOne(p)}catch(e){DIRERR=String(e&&e.message||e);return {id:p.id,name:p.name,ip:p.ip,online:false,state:'offline',error:DIRERR,fluidd:`http://${p.ip.split(':')[0]}:4408`}}}));
+      if(rs.some(x=>x.online))return {mode:'direct',printers:rs};
+    }
     try{const r=await fetch(API+'/api/status',{cache:'no-store'});if(r.ok)return await r.json()}catch(e){}
     if(!ON_PAGES)throw new Error('sin servidor')}
   const d=demoData();d.printers.forEach(p=>{const s=SER[p.id]=SER[p.id]||[];s.push([p.nozzle.c,p.bed.c,p.chamber.c]);if(s.length>150)s.shift();p.series=s});return d}
 async function tick(){
   try{const d=await getStatus();
-    $('#demo').hidden=!d.demo;$('#demo').textContent=ON_PAGES&&d.demo?'DEMO — conecta tu servidor local para ver datos reales':'DEMO';d.printers.forEach(update);kpis(d.printers);jobs(d.printers);
+    const dm=$('#demo');dm.hidden=!(d.demo||d.mode==='direct');
+    if(d.mode==='direct'){dm.textContent='CONECTADO DIRECTO';dm.style.background='var(--ok)'}
+    else if(d.demo){dm.style.background='';dm.textContent=ON_PAGES?('DEMO — '+(/fetch|NetworkError|Load failed/i.test(DIRERR)?'el navegador bloqueó el acceso a las impresoras (permiso de red local o CORS)':DIRERR?('impresoras: '+DIRERR):'sin conexión a las impresoras')):'DEMO'}d.printers.forEach(update);kpis(d.printers);jobs(d.printers);
     $('#clock').textContent='Actualizado '+new Date().toLocaleTimeString('es')}
   catch(e){$('#clock').textContent='Servidor del panel no responde…'}
 }
+if(ON_PAGES)$('#cfg').style.display='inline-block';
 tick();setInterval(tick,2000);
 </script>
 </body>

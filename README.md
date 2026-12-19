@@ -16,6 +16,9 @@ La página publicada en GitHub Pages también se conecta a tu servidor local si 
 
 `python server.py --demo` ejecuta el servidor con datos simulados.
 
+## Modo directo (sin servidor)
+En la página publicada, el navegador intenta leer las impresoras directamente (Moonraker, puerto 7125). Chrome pide un permiso de "red local" la primera vez, y la impresora debe permitir el sitio en `cors_domains`. El botón ⚙ cambia las IP. Si no es posible, usa el servidor local (`iniciar.bat`) o muestra la demo.
+
 ## Cámaras
 El servidor detecta la cámara de cada impresora (MJPEG, foto o WebRTC), la retransmite al panel y la muestra en cada tarjeta. Si no la encuentra, pon su URL en `camera_url` dentro de `config.json`.
 
