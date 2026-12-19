@@ -1,0 +1,10 @@
+PANEL CREALITY SPARKX i7  (2 impresoras)
+
+1) Instala Python 3 (python.org) si no lo tienes. No hace falta instalar nada mas.
+2) En la pantalla de cada impresora: Ajustes > Red, anota su IP.
+3) Edita config.json y pon esas IP (ip de cada impresora). Mejor fija IP en tu router.
+4) Prueba la vista: python server.py --demo   -> abre http://localhost:8765
+5) Datos reales:     python server.py          -> abre http://localhost:8765
+   (la PC y las impresoras deben estar en la misma red WiFi/LAN)
+Desde el celular: http://IP-DE-TU-PC:8765
+Si algo del CFS no aparece: abre http://localhost:8765/api/raw y mandame ese texto.

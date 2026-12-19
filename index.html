@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel Creality SparkX i7</title>
+<style>
+:root{--bg:#0e1116;--card:#171b22;--card2:#1e232c;--line:#2a313c;--tx:#e8ecf1;--mut:#8b95a5;--acc:#3dd6c6;
+--ok:#3ecf7a;--warn:#f0b43c;--err:#ef5b5b;--idle:#6f8bb3;--noz:#ff8a4c;--bed:#5aa9ff;--cha:#b58cff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{display:flex;align-items:center;gap:16px;padding:16px 24px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+h1{font-size:18px;margin:0;font-weight:650;letter-spacing:.2px}
+.demo{background:var(--warn);color:#111;border-radius:6px;padding:2px 8px;font-size:11px;font-weight:700}
+.sp{flex:1}
+.clock{color:var(--mut);font-variant-numeric:tabular-nums}
+main{padding:20px 24px;max-width:1500px;margin:auto}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:18px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px}
+.kpi b{display:block;font-size:24px;font-weight:650;font-variant-numeric:tabular-nums}
+.kpi span{color:var(--mut);font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(520px,1fr));gap:16px}
+@media(max-width:600px){.grid{grid-template-columns:1fr}main{padding:12px}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:14px}
+.top{display:flex;align-items:center;gap:10px}
+.top h2{margin:0;font-size:17px}
+.top a{color:var(--mut);font-size:12px;text-decoration:none;border:1px solid var(--line);padding:2px 8px;border-radius:6px}
+.top a:hover{color:var(--tx)}
+.badge{padding:3px 10px;border-radius:99px;font-size:12px;font-weight:650;background:var(--card2);color:var(--mut)}
+.badge.printing{background:#15382a;color:var(--ok)}.badge.paused{background:#3d3015;color:var(--warn)}
+.badge.error,.badge.offline{background:#3d1a1a;color:var(--err)}.badge.complete{background:#16303d;color:var(--acc)}
+.badge.standby,.badge.cancelled{background:#1b2535;color:var(--idle)}
+.main{display:flex;gap:18px;align-items:center}
+.ring{position:relative;width:132px;height:132px;flex:none}
+.ring svg{transform:rotate(-90deg)}
+.ring .pct{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.pct b{font-size:28px;font-variant-numeric:tabular-nums}.pct span{font-size:11px;color:var(--mut)}
+.info{flex:1;min-width:0}
+.file{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin-top:8px}
+.meta div{color:var(--mut);font-size:12px}.meta b{display:block;color:var(--tx);font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.temps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.t{background:var(--card2);border-radius:10px;padding:10px 12px}
+.t span{font-size:12px;color:var(--mut);display:flex;align-items:center;gap:6px}
+.t i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.t b{font-size:20px;font-variant-numeric:tabular-nums}.t small{color:var(--mut)}
+.spark{background:var(--card2);border-radius:10px;padding:6px 8px}
+.spark svg{width:100%;height:64px;display:block}
+.sec{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.6px;margin:0 0 6px}
+.slots{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.slot{background:var(--card2);border-radius:10px;padding:8px 10px}
+.slot .sw{display:flex;align-items:center;gap:8px;font-size:12px}
+.slot .dot{width:16px;height:16px;border-radius:50%;border:2px solid #fff3;flex:none}
+.slot .nm{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.bar{height:6px;background:#0006;border-radius:9px;margin-top:7px;overflow:hidden}
+.bar div{height:100%;border-radius:9px;background:var(--ok)}
+.slot small{color:var(--mut);font-size:11px}
+.kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.kv div{background:var(--card2);border-radius:8px;padding:6px 10px;font-size:12px;color:var(--mut)}
+.kv b{display:block;color:var(--tx);font-size:13px;font-weight:600}
+.v3d{position:relative;height:250px;border-radius:12px;background:radial-gradient(ellipse at 50% 85%,#2a3444 0%,#151a22 70%);cursor:grab;overflow:hidden}
+.v3d canvas{width:100%;height:100%;display:block}
+.v3d small{position:absolute;left:10px;bottom:8px;color:var(--mut);font-size:11px;pointer-events:none}
+.cam{border-radius:10px;overflow:hidden;background:#000;display:none}
+.cam img{width:100%;display:block;max-height:300px;object-fit:contain}
+.err{color:var(--err);font-size:12px;background:#3d1a1a;border-radius:8px;padding:8px 10px;display:none}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{color:var(--mut);font-weight:500;text-align:left;font-size:12px;padding:6px 8px}
+td{padding:8px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:16px}
+.st-completed{color:var(--ok)}.st-cancelled{color:var(--warn)}.st-error,.st-klippy_shutdown{color:var(--err)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Panel Creality SparkX i7</h1><span id="demo" class="demo" hidden>DEMO</span>
+  <div class="sp"></div><div class="clock" id="clock"></div>
+</header>
+<main>
+  <section class="kpis" id="kpis"></section>
+  <section class="grid" id="grid"></section>
+  <section class="panel"><p class="sec">Últimos trabajos (ambas impresoras)</p>
+    <table><thead><tr><th>Impresora</th><th>Archivo</th><th>Estado</th><th>Duración</th><th>Filamento</th><th>Finalizó</th></tr></thead><tbody id="jobs"></tbody></table>
+  </section>
+</main>
+<script src="three.min.js"></script>
+<script>
+const $=(s,r=document)=>r.querySelector(s);
+const SL={printing:'Imprimiendo',standby:'En espera',paused:'En pausa',complete:'Terminado',cancelled:'Cancelado',error:'Error',offline:'Sin conexión'};
+const num=(v,d=0)=>(v==null||isNaN(v))?'—':Number(v).toFixed(d);
+function dur(s){if(s==null||!isFinite(s))return'—';s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h} h ${String(m).padStart(2,'0')} min`:`${m} min`}
+const grams=mm=>(mm||0)/1000*2.4; // PLA 1.75mm ≈ 2.4 g/m
+const fil=mm=>mm==null?'—':`${(mm/1000).toFixed(1)} m · ${grams(mm).toFixed(0)} g`;
+const when=t=>t?new Date(t*1000).toLocaleString('es',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'—';
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function ringSVG(p,color){const r=58,c=2*Math.PI*r;return `<svg width="132" height="132"><circle cx="66" cy="66" r="${r}" fill="none" stroke="#2a313c" stroke-width="10"/><circle data-k="arc" cx="66" cy="66" r="${r}" fill="none" stroke="${color}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c}"/></svg>`}
+const COL={printing:'#3ecf7a',paused:'#f0b43c',error:'#ef5b5b',offline:'#ef5b5b',complete:'#3dd6c6',standby:'#6f8bb3',cancelled:'#6f8bb3'};
+
+function cardHTML(id){return `<article class="card" id="c-${id}">
+<div class="top"><h2 data-k="name"></h2><span class="badge" data-k="badge"></span><div class="sp"></div><a data-k="fluidd" target="_blank">Abrir Fluidd ↗</a></div>
+<div class="v3d" data-k="v3d"><canvas></canvas><small>Arrastra para girar</small></div>
+<div class="err" data-k="err"></div>
+<div class="main"><div class="ring">${ringSVG(0,'#6f8bb3')}<div class="pct"><b data-k="pct">0%</b><span data-k="layer"></span></div></div>
+<div class="info"><div class="file" data-k="file"></div>
+<div class="meta"><div>Tiempo impreso<b data-k="elapsed"></b></div><div>Tiempo restante<b data-k="eta"></b></div>
+<div>Filamento usado<b data-k="fil"></b></div><div>Altura Z<b data-k="z"></b></div>
+<div>Velocidad<b data-k="speed"></b></div><div>Ventilador pieza<b data-k="fan"></b></div></div></div></div>
+<div class="temps"><div class="t"><span><i style="background:var(--noz)"></i>Boquilla</span><b data-k="noz"></b> <small data-k="noz_t"></small></div>
+<div class="t"><span><i style="background:var(--bed)"></i>Cama</span><b data-k="bed"></b> <small data-k="bed_t"></small></div>
+<div class="t"><span><i style="background:var(--cha)"></i>Cámara</span><b data-k="cha"></b> <small data-k="cha_t"></small></div></div>
+<div class="spark"><svg viewBox="0 0 300 64" preserveAspectRatio="none" data-k="spark"></svg></div>
+<div data-k="cfsbox"></div>
+<div class="cam" data-k="cam"><img data-k="camimg" alt="cámara"></div>
+<div><p class="sec">Totales de la máquina</p><div class="kv" data-k="totals"></div></div>
+<details><summary class="sec" style="cursor:pointer">Sensores detectados (CFS, cámara, MCU…)</summary><div class="kv" data-k="extras" style="margin-top:8px"></div></details>
+</article>`}
+
+function spark(series){
+  const W=300,H=64,lines=[[0,'#ff8a4c'],[1,'#5aa9ff'],[2,'#b58cff']];
+  let all=series.flat().filter(v=>v!=null);if(!all.length)return'';
+  const mn=Math.min(...all)-3,mx=Math.max(...all)+3;
+  return lines.map(([i,c])=>{const pts=series.map((r,x)=>r[i]==null?null:`${(x/Math.max(series.length-1,1)*W).toFixed(1)},${(H-(r[i]-mn)/(mx-mn)*H).toFixed(1)}`).filter(Boolean);
+    return pts.length>1?`<polyline fill="none" stroke="${c}" stroke-width="1.6" points="${pts.join(' ')}"/>`:''}).join('');
+}
+function findSlots(o,depth=0){
+  if(!o||depth>3)return null;
+  if(Array.isArray(o)){if(o.length&&o.length<=8&&o.every(x=>x&&typeof x==='object')&&o.some(x=>Object.keys(x).some(k=>/color|colour|type|material|remain|percent/i.test(k))))return o;return null}
+  if(typeof o==='object')for(const v of Object.values(o)){const r=findSlots(v,depth+1);if(r)return r}
+  return null}
+function cssColor(c){if(!c)return'#555';c=String(c);if(/^0x/i.test(c))return'#'+c.slice(-6);if(/^[0-9a-f]{6}$/i.test(c))return'#'+c;return c}
+function slotsHTML(extras){
+  let slots=null,env=[];
+  for(const [n,d] of Object.entries(extras||{})){const s=findSlots(d);if(s&&!slots)slots=s;
+    if(/box|cfs/i.test(n)&&d&&typeof d==='object'){if(d.temperature!=null)env.push(`Temp. CFS ${num(d.temperature,1)}°C`);if(d.humidity!=null)env.push(`Humedad ${num(d.humidity)}%`)}}
+  if(!slots)return '';
+  const g=(o,re)=>{for(const k of Object.keys(o))if(re.test(k))return o[k]};
+  return `<p class="sec">Filamento CFS ${env.length?'· '+env.join(' · '):''}</p><div class="slots">`+slots.map((s,i)=>{
+    const rem=g(s,/remain|percent|left/i),col=cssColor(g(s,/color|colour/i)),tp=g(s,/type|material/i)||'',nm=g(s,/^name$|brand/i)||'',sl=g(s,/slot|id|index/i)??i+1;
+    const r=rem==null?null:Math.max(0,Math.min(100,+rem)),bc=r!=null&&r<15?'var(--err)':r!=null&&r<35?'var(--warn)':'var(--ok)';
+    return `<div class="slot"><div class="sw"><span class="dot" style="background:${esc(col)}"></span><span class="nm">${esc(sl)} · ${esc(tp)} ${esc(nm)}</span></div>
+    ${r!=null?`<div class="bar"><div style="width:${r}%;background:${bc}"></div></div><small>${r.toFixed(0)}% restante${r<15?' ⚠ casi vacío':''}</small>`:''}</div>`}).join('')+'</div>'}
+function flat(o,p=''){let r=[];for(const [k,v] of Object.entries(o||{})){if(v&&typeof v==='object'&&!Array.isArray(v))r=r.concat(flat(v,p+k+'.'));else if(!Array.isArray(v))r.push([p+k,v])}return r}
+
+
+// ---------- Visor 3D de la SparkX i7 + CFS Lite ----------
+const viewers=[];
+function makeViewer(host){
+  if(!window.THREE)return null;
+  const T=THREE,canvas=host.querySelector('canvas');
+  const rd=new T.WebGLRenderer({canvas,antialias:true,alpha:true});rd.setPixelRatio(Math.min(devicePixelRatio,2));
+  const sc=new T.Scene(),cam=new T.PerspectiveCamera(34,1,1,600);
+  sc.add(new T.HemisphereLight(0xffffff,0x2b3545,.95));
+  const dl=new T.DirectionalLight(0xffffff,.85);dl.position.set(40,70,50);sc.add(dl);
+  const M=(c,o={})=>new T.MeshStandardMaterial(Object.assign({color:c,roughness:.55,metalness:.15},o));
+  const mesh=(g,m,x,y,z,par)=>{const o=new T.Mesh(g,m);o.position.set(x,y,z);(par||root).add(o);return o};
+  const Bx=(w,h,d)=>new T.BoxGeometry(w,h,d);
+  const root=new T.Group();sc.add(root);root.position.x=11;
+  const dark=M(0x2a2f38),white=M(0xe8ebef,{roughness:.4}),gray=M(0x8c95a3,{metalness:.5});
+  // base y pantalla y luz de estado
+  mesh(Bx(34,5,34),dark,0,2.5,0);
+  const screen=mesh(Bx(12,7,.8),M(0x0b3b38,{emissive:0x12b5a5,emissiveIntensity:.7}),0,5.2,15.6);screen.rotation.x=-.45;
+  const ledMat=M(0x6f8bb3,{emissive:0x6f8bb3,emissiveIntensity:1});mesh(Bx(24,.5,.5),ledMat,0,.9,17.1);
+  // cama (se mueve en Y) con pieza impresa
+  const bed=new T.Group();root.add(bed);bed.position.y=5;
+  const bedMat=M(0x3a3f4a,{emissive:0xff3b1f,emissiveIntensity:0});mesh(Bx(27,.8,27),bedMat,0,.4,0,bed);
+  mesh(Bx(25,.25,25),M(0x1a1d23,{roughness:.9}),0,.9,0,bed);
+  const partMat=M(0x3dd6c6,{roughness:.35});
+  const partGeo=new T.CylinderGeometry(5,6,1,32);partGeo.translate(0,.5,0);
+  const part=mesh(partGeo,partMat,0,1,0,bed);part.scale.y=.01;
+  // columnas y puente X
+  [-15.5,15.5].forEach(x=>{mesh(Bx(3.2,34,4),white,x,21,-4);mesh(Bx(3.4,3,5),gray,x,5.5,-4)});
+  mesh(Bx(34,3,4),white,0,38,-4);
+  const rail=new T.Group();root.add(rail);mesh(Bx(31,2.4,2.4),gray,0,0,-1.2,rail);
+  const head=new T.Group();rail.add(head);head.position.z=0;
+  mesh(Bx(7,6,6),dark,0,1.5,-1,head);mesh(Bx(7.4,1.2,6.4),M(0x3dd6c6,{emissive:0x3dd6c6,emissiveIntensity:.5}),0,4.7,-1,head);
+  const nozMat=M(0xb08a5c,{metalness:.8,emissive:0xff6a1a,emissiveIntensity:0});
+  const noz=mesh(new T.ConeGeometry(1.1,2.4,16),nozMat,0,-2.6,-1,head);noz.rotation.x=Math.PI;
+  // CFS Lite a la izquierda
+  const cfs=new T.Group();root.add(cfs);cfs.position.set(-29,0,-2);
+  mesh(Bx(18,3,26),dark,0,1.5,0,cfs);
+  const glass=mesh(Bx(18,22,26),M(0xcfe3ff,{transparent:true,opacity:.14,roughness:.1}),0,14,0,cfs);
+  const edges=new T.LineSegments(new T.EdgesGeometry(Bx(18,22,26)),new T.LineBasicMaterial({color:0x9db4cf}));edges.position.y=14;cfs.add(edges);
+  mesh(Bx(18.4,1.6,26.4),white,0,25.4,0,cfs);
+  const spools=[];[[-6,7.5],[6,7.5],[-6,19],[6,19]].forEach(([z,y])=>{
+    const g=new T.Group();g.position.set(0,y,z*1.0);cfs.add(g);
+    const core=new T.Mesh(new T.CylinderGeometry(4.6,4.6,6,28),M(0xcccccc));core.rotation.z=Math.PI/2;g.add(core);
+    const fl=new T.Mesh(new T.CylinderGeometry(4.4,4.4,5,28),M(0x888888));fl.rotation.z=Math.PI/2;g.add(fl);
+    spools.push({g,fl,core})});
+  // tubo PTFE hacia el cabezal
+  const curve=new T.CatmullRomCurve3([new T.Vector3(-23,26,-2),new T.Vector3(-18,36,-4),new T.Vector3(-6,38,-2),new T.Vector3(-1,31,-1)]);
+  mesh(new T.TubeGeometry(curve,24,.35,8,false),M(0xf2f2f2),0,0,0,root);
+  // control de arrastre
+  let yaw=-.55,drag=false,lx=0,auto=true;
+  host.addEventListener('pointerdown',e=>{drag=true;lx=e.clientX;auto=false;host.setPointerCapture(e.pointerId)});
+  host.addEventListener('pointerup',()=>{drag=false});
+  host.addEventListener('pointermove',e=>{if(drag){yaw+=(e.clientX-lx)*.01;lx=e.clientX}});
+  host.addEventListener('dblclick',()=>auto=true);
+  const S={state:'offline',progress:0,bed:0,noz:0,slots:null,color:0x3dd6c6,w:0,h:0};
+  const LED={printing:0x3ecf7a,paused:0xf0b43c,error:0xef5b5b,offline:0x5a6270,complete:0x3dd6c6,standby:0x6f8bb3,cancelled:0x6f8bb3};
+  const api={
+    set(p){S.state=p.online===false?'offline':(p.state||'standby');S.progress=p.progress||0;S.bed=p.bed?.c||0;S.noz=p.nozzle?.c||0;
+      const sl=[];for(const d of Object.values(p.extras||{})){const s=findSlots(d);if(s){s.forEach(x=>sl.push(x));break}}S.slots=sl.length?sl:null},
+    draw(t){
+      const w=host.clientWidth,h=host.clientHeight;if(w!==S.w||h!==S.h){S.w=w;S.h=h;rd.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+      if(auto)yaw+=.0025;root.rotation.y=yaw;
+      const printing=S.state==='printing',hasPart=S.progress>0&&S.state!=='standby'&&S.state!=='offline';
+      const ph=hasPart?Math.max(.4,S.progress*16):.01;part.scale.y+=(ph-part.scale.y)*.05;
+      const tx=printing?Math.sin(t*2.1)*7:0;head.position.x+=(tx-head.position.x)*.1;
+      bed.position.z=printing?Math.sin(t*.9)*3.2:bed.position.z*.92;
+      const ry=7.3+part.scale.y+4;rail.position.y+=(ry-rail.position.y)*.08;rail.position.z=-1;
+      bedMat.emissiveIntensity=Math.min(1,S.bed/70)*.55*(S.bed>35?1:0);
+      nozMat.emissiveIntensity=Math.min(1,S.noz/220)*(S.noz>60?.9:0);
+      const lc=LED[S.state]||0x6f8bb3;ledMat.color.setHex(lc);ledMat.emissive.setHex(lc);
+      ledMat.emissiveIntensity=S.state==='printing'?.7+.3*Math.sin(t*3):1;
+      const sl=S.slots||[];let first=null;
+      spools.forEach((sp,i)=>{const s=sl[i];let col=0x555b66,rem=.6;
+        if(s){const g=(o,re)=>{for(const k of Object.keys(o))if(re.test(k))return o[k]};
+          const c=cssColor(g(s,/color|colour/i));if(c)col=new T.Color(c).getHex();const r=g(s,/remain|percent|left/i);if(r!=null)rem=Math.max(.12,Math.min(1,r/100));if(first==null)first=col}
+        sp.fl.material.color.setHex(col);const k=.45+.55*rem;sp.fl.scale.set(1,k,k);sp.g.rotation.x=printing&&i===0?t*.8:sp.g.rotation.x});
+      if(first!=null)partMat.color.setHex(first);
+      cam.position.set(0,40,90);cam.lookAt(0,17,0);rd.render(sc,cam)}
+  };
+  viewers.push(api);return api}
+(function loop(t){viewers.forEach(v=>v.draw(t/1000));requestAnimationFrame(loop)})(0);
+
+const cards={};
+function update(p){
+  let el=cards[p.id];
+  if(!el){$('#grid').insertAdjacentHTML('beforeend',cardHTML(p.id));el=cards[p.id]=$('#c-'+p.id)}
+  if(!el.v3d)el.v3d=makeViewer($('[data-k="v3d"]',el));
+  const k=n=>$(`[data-k="${n}"]`,el),set=(n,v)=>{const e=k(n);if(e&&e.textContent!==String(v))e.textContent=v};
+  const st=p.state||'offline';
+  set('name',p.name);const b=k('badge');b.className='badge '+st;set('badge',SL[st]||st);
+  if(p.fluidd)k('fluidd').href=p.fluidd;
+  const er=k('err');if(!p.online){er.style.display='block';er.textContent='No se pudo conectar a '+p.ip+' — '+(p.error||'')}else er.style.display='none';
+  if(el.v3d)el.v3d.set(p);
+  if(!p.online&&p.progress==null)return;
+  const pr=p.progress||0,c=2*Math.PI*58;const arc=k('arc');arc.style.strokeDashoffset=c*(1-pr);arc.setAttribute('stroke',COL[st]||'#6f8bb3');
+  set('pct',Math.round(pr*100)+'%');set('layer',p.total_layer?`capa ${p.layer??0}/${p.total_layer}`:'');
+  set('file',p.filename||(st==='standby'?'Sin trabajo activo':'—'));
+  set('elapsed',dur(p.print_duration));set('eta',st==='printing'?dur(p.eta):'—');
+  set('fil',fil(p.filament_mm));set('z',p.z==null?'—':num(p.z,2)+' mm');
+  set('speed',p.speed==null?'—':num(p.speed)+' mm/s');set('fan',p.fan==null?'—':Math.round(p.fan*100)+'%');
+  set('noz',num(p.nozzle?.c,1)+'°');set('noz_t',p.nozzle?.t?'→ '+num(p.nozzle.t)+'°':'');
+  set('bed',num(p.bed?.c,1)+'°');set('bed_t',p.bed?.t?'→ '+num(p.bed.t)+'°':'');
+  set('cha',p.chamber?num(p.chamber.c,1)+'°':'—');set('cha_t',p.chamber?.t?'→ '+num(p.chamber.t)+'°':'');
+  k('spark').innerHTML=spark(p.series||[]);
+  k('cfsbox').innerHTML=slotsHTML(p.extras);
+  if(p.camera&&!el.dataset.cam){el.dataset.cam=1;const im=k('camimg');im.onerror=()=>k('cam').style.display='none';im.onload=()=>k('cam').style.display='block';im.src=p.camera}
+  const t=p.totals||{};
+  k('totals').innerHTML=[['Trabajos',t.total_jobs],['Horas impresas',t.total_print_time!=null?(t.total_print_time/3600).toFixed(1)+' h':'—'],
+    ['Filamento total',t.total_filament_used!=null?(t.total_filament_used/1000).toFixed(0)+' m · '+(grams(t.total_filament_used)/1000).toFixed(2)+' kg':'—'],
+    ['Trabajo más largo',t.longest_job!=null?dur(t.longest_job):'—']].map(([a,v])=>`<div>${a}<b>${v??'—'}</b></div>`).join('');
+  const fl=Object.entries(p.extras||{}).flatMap(([n,d])=>flat(d,n+'.')).slice(0,60);
+  k('extras').innerHTML=fl.length?fl.map(([a,v])=>`<div>${esc(a)}<b>${esc(typeof v==='number'?+v.toFixed(2):v)}</b></div>`).join(''):'<div>Sin sensores adicionales</div>';
+}
+function kpis(ps){
+  const on=ps.filter(p=>p.online).length,pr=ps.filter(p=>p.state==='printing').length;
+  const sum=f=>ps.reduce((a,p)=>a+(f(p)||0),0);
+  const items=[['Impresoras en línea',`${on} / ${ps.length}`],['Imprimiendo ahora',pr],
+   ['Filamento (trabajo actual)',(sum(p=>p.state==='printing'?p.filament_mm:0)/1000).toFixed(1)+' m'],
+   ['Horas impresas (total)',(sum(p=>p.totals?.total_print_time)/3600).toFixed(0)+' h'],
+   ['Filamento histórico',(sum(p=>p.totals?.total_filament_used)/1000).toFixed(0)+' m'],
+   ['Trabajos históricos',sum(p=>p.totals?.total_jobs)]];
+  $('#kpis').innerHTML=items.map(([a,v])=>`<div class="kpi"><b>${v}</b><span>${a}</span></div>`).join('')}
+function jobs(ps){
+  const rows=ps.flatMap(p=>(p.history||[]).map(j=>({...j,pn:p.name}))).sort((a,b)=>(b.end_time||0)-(a.end_time||0)).slice(0,12);
+  $('#jobs').innerHTML=rows.length?rows.map(j=>`<tr><td>${esc(j.pn)}</td><td>${esc((j.filename||'').split('/').pop())}</td><td class="st-${esc(j.status)}">${esc(({completed:'Completado',cancelled:'Cancelado',error:'Error',klippy_shutdown:'Fallo'}[j.status])||j.status)}</td><td>${dur(j.print_duration)}</td><td>${fil(j.filament_used)}</td><td>${when(j.end_time)}</td></tr>`).join(''):'<tr><td colspan="6" style="color:var(--mut)">Sin historial todavía</td></tr>'}
+
+// ---------- Conexión: servidor local o demo en el navegador ----------
+const QS=new URLSearchParams(location.search);
+const ON_PAGES=/github\.io$/.test(location.hostname);
+const API=(QS.get('api')||(ON_PAGES?'http://localhost:8765':'')).replace(/\/$/,'');
+const FORCE_DEMO=QS.has('demo');
+const T0=Date.now()/1000;
+function demoData(){
+  const t=Date.now()/1000-T0,now=Date.now()/1000;
+  const slots=[{slot:'A',type:'PLA',name:'Blanco',color:'#f2f2f2',remain:82},{slot:'B',type:'PLA',name:'Negro',color:'#1c1c1c',remain:64},{slot:'C',type:'PETG',name:'Rojo',color:'#d93a3a',remain:31},{slot:'D',type:'PLA',name:'Azul',color:'#2f6fe0',remain:9}];
+  const hist=[{filename:'Llavero_logo_4col.gcode',status:'completed',print_duration:2410,filament_used:5120,end_time:now-3600},{filename:'Caja_Arduino_tapa.gcode',status:'completed',print_duration:9800,filament_used:21500,end_time:now-30000},{filename:'Pieza_prueba.gcode',status:'cancelled',print_duration:640,filament_used:1100,end_time:now-90000}];
+  const mk=(i,name,printing,prog,file)=>({id:'d'+i,name,ip:'demo',online:true,state:printing?'printing':'standby',filename:printing?file:'',progress:printing?prog:0,
+    print_duration:prog*11000,eta:printing?(1-prog)*11000:null,layer:Math.floor(prog*240),total_layer:240,
+    nozzle:{c:printing?215+Math.sin(t)*.8:30,t:printing?215:0},bed:{c:printing?60+Math.sin(t*.7)*.3:31,t:printing?60:0},chamber:{c:printing?34+prog*6:29,t:0},
+    speed:printing?150+Math.sin(t)*30:0,fan:printing?.7:0,z:prog*48,filament_mm:prog*18500,
+    extras:{cfs:{temperature:31.5,humidity:24+i*3,slots}},history:hist,totals:{total_jobs:87-i*12,total_print_time:600000-i*85000,total_filament_used:1.9e6-i*3e5,longest_job:52000},
+    fluidd:'#',series:[]});
+  return {demo:true,printers:[mk(0,'SparkX i7 #1',true,(t*.004)%1,'Soporte_auriculares_PLA.gcode'),mk(1,'SparkX i7 #2',(Math.floor(t/40)%2)===0,((t*.004+.37)%1),'Engranaje_planetario_0.2mm.gcode')]}}
+const SER={};
+async function getStatus(){
+  if(!FORCE_DEMO){
+    try{const r=await fetch(API+'/api/status',{cache:'no-store'});if(r.ok)return await r.json()}catch(e){}
+    if(!ON_PAGES)throw new Error('sin servidor')}
+  const d=demoData();d.printers.forEach(p=>{const s=SER[p.id]=SER[p.id]||[];s.push([p.nozzle.c,p.bed.c,p.chamber.c]);if(s.length>150)s.shift();p.series=s});return d}
+async function tick(){
+  try{const d=await getStatus();
+    $('#demo').hidden=!d.demo;$('#demo').textContent=ON_PAGES&&d.demo?'DEMO — conecta tu servidor local para ver datos reales':'DEMO';d.printers.forEach(update);kpis(d.printers);jobs(d.printers);
+    $('#clock').textContent='Actualizado '+new Date().toLocaleTimeString('es')}
+  catch(e){$('#clock').textContent='Servidor del panel no responde…'}
+}
+tick();setInterval(tick,2000);
+</script>
+</body>
+</html>

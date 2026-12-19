@@ -1,0 +1,8 @@
+{
+  "port": 8765,
+  "poll_seconds": 2,
+  "printers": [
+    { "id": "i7-1", "name": "SparkX i7 #1", "ip": "192.168.1.50", "moonraker_port": 7125, "fluidd_port": 4408, "camera_url": "" },
+    { "id": "i7-2", "name": "SparkX i7 #2", "ip": "192.168.1.51", "moonraker_port": 7125, "fluidd_port": 4408, "camera_url": "" }
+  ]
+}
