@@ -333,7 +333,7 @@ function editPrinters(){
   const v=prompt('IP de cada impresora, separadas por coma (ej: 192.168.1.25, 192.168.1.26)',cur);if(!v)return;
   const ips=v.split(',').map(s=>s.trim()).filter(Boolean);
   LS.setItem('printers',JSON.stringify(ips.map((ip,i)=>({id:'i7-'+(i+1),name:'SparkX i7 #'+(i+1),ip}))));location.reload()}
-const DIR={};let DIRERR='';
+const DIR={};let DIRERR='';const DIAG={};
 const hp=ip=>ip.includes(':')?ip:ip+':7125';
 async function mg(ip,path){
   const o={cache:'no-store',signal:AbortSignal.timeout(3500)};if(!/^(127\.|localhost)/.test(ip))o.targetAddressSpace='local';
@@ -367,13 +367,16 @@ async function getStatus(){
       if(rs.some(x=>x.online))return {mode:'direct',printers:rs};
     }
     try{const r=await fetch(API+'/api/status',{cache:'no-store'});if(r.ok)return await r.json()}catch(e){}
-    if(!ON_PAGES)throw new Error('sin servidor')}
+    if(!ON_PAGES)throw new Error('sin servidor')
+    if(!DIAG.done){DIAG.done=true;const p=getPrinters()[0];
+      try{await fetch(`http://${hp(p.ip)}/server/info`,{mode:'no-cors',targetAddressSpace:'local',signal:AbortSignal.timeout(3500)});DIAG.msg='la impresora SÍ responde, pero no permite este sitio (CORS de Moonraker)'}
+      catch(e){DIAG.msg='el navegador no pudo llegar a la impresora (permiso de red local denegado, IP incorrecta o impresora apagada)'}}}
   const d=demoData();d.printers.forEach(p=>{const s=SER[p.id]=SER[p.id]||[];s.push([p.nozzle.c,p.bed.c,p.chamber.c]);if(s.length>150)s.shift();p.series=s});return d}
 async function tick(){
   try{const d=await getStatus();
     const dm=$('#demo');dm.hidden=!(d.demo||d.mode==='direct');
     if(d.mode==='direct'){dm.textContent='CONECTADO DIRECTO';dm.style.background='var(--ok)'}
-    else if(d.demo){dm.style.background='';dm.textContent=ON_PAGES?('DEMO — '+(/fetch|NetworkError|Load failed/i.test(DIRERR)?'el navegador bloqueó el acceso a las impresoras (permiso de red local o CORS)':DIRERR?('impresoras: '+DIRERR):'sin conexión a las impresoras')):'DEMO'}d.printers.forEach(update);kpis(d.printers);jobs(d.printers);
+    else if(d.demo){dm.style.background='';dm.textContent=ON_PAGES?('DEMO — '+(DIAG.msg||'conectando…')):'DEMO'}d.printers.forEach(update);kpis(d.printers);jobs(d.printers);
     $('#clock').textContent='Actualizado '+new Date().toLocaleTimeString('es')}
   catch(e){$('#clock').textContent='Servidor del panel no responde…'}
 }
