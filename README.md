@@ -16,6 +16,9 @@ La página publicada en GitHub Pages también se conecta a tu servidor local si 
 
 `python server.py --demo` ejecuta el servidor con datos simulados.
 
+## Cámaras
+El servidor detecta la cámara de cada impresora (MJPEG, foto o WebRTC), la retransmite al panel y la muestra en cada tarjeta. Si no la encuentra, pon su URL en `camera_url` dentro de `config.json`.
+
 ## Notas
 - Los slots del CFS se detectan automáticamente; si no aparecen, abre `/api/raw` y revisa los nombres de objetos que reporta tu firmware.
 - Probado con la estructura de Klipper/Moonraker de la SparkX i7 (firmware 1.1.5.10).

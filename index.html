@@ -61,8 +61,13 @@ main{padding:20px 24px;max-width:1500px;margin:auto}
 .v3d{position:relative;height:250px;border-radius:12px;background:radial-gradient(ellipse at 50% 85%,#2a3444 0%,#151a22 70%);cursor:grab;overflow:hidden}
 .v3d canvas{width:100%;height:100%;display:block}
 .v3d small{position:absolute;left:10px;bottom:8px;color:var(--mut);font-size:11px;pointer-events:none}
-.cam{border-radius:10px;overflow:hidden;background:#000;display:none}
-.cam img{width:100%;display:block;max-height:300px;object-fit:contain}
+.cam{position:relative;border-radius:10px;overflow:hidden;background:#000;min-height:150px;aspect-ratio:16/9}
+.cam img,.cam video{width:100%;height:100%;display:none;object-fit:contain;position:absolute;inset:0}
+.camnote{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:12px;color:var(--mut);font-size:12px}
+.camnote.hide{display:none}
+.camdemo{position:absolute;inset:0;background:linear-gradient(135deg,#1c2430,#0d1117);display:none}
+.camdemo i{position:absolute;left:12px;top:10px;font:600 11px system-ui;color:#ff5b5b;font-style:normal}
+.camdemo b{position:absolute;right:0;bottom:0;left:0;height:35%;background:repeating-linear-gradient(90deg,#26303d 0 14px,#1b222c 14px 28px);opacity:.7}
 .err{color:var(--err);font-size:12px;background:#3d1a1a;border-radius:8px;padding:8px 10px;display:none}
 table{width:100%;border-collapse:collapse;font-size:13px}
 th{color:var(--mut);font-weight:500;text-align:left;font-size:12px;padding:6px 8px}
@@ -111,7 +116,7 @@ function cardHTML(id){return `<article class="card" id="c-${id}">
 <div class="t"><span><i style="background:var(--cha)"></i>Cámara</span><b data-k="cha"></b> <small data-k="cha_t"></small></div></div>
 <div class="spark"><svg viewBox="0 0 300 64" preserveAspectRatio="none" data-k="spark"></svg></div>
 <div data-k="cfsbox"></div>
-<div class="cam" data-k="cam"><img data-k="camimg" alt="cámara"></div>
+<div><p class="sec">Cámara</p><div class="cam"><img data-k="camimg" alt="cámara"><video data-k="camvid" autoplay muted playsinline></video><div class="camnote" data-k="camnote">Buscando cámara…</div></div></div>
 <div><p class="sec">Totales de la máquina</p><div class="kv" data-k="totals"></div></div>
 <details><summary class="sec" style="cursor:pointer">Sensores detectados (CFS, cámara, MCU…)</summary><div class="kv" data-k="extras" style="margin-top:8px"></div></details>
 </article>`}
@@ -224,6 +229,37 @@ function makeViewer(host){
   viewers.push(api);return api}
 (function loop(t){viewers.forEach(v=>v.draw(t/1000));requestAnimationFrame(loop)})(0);
 
+
+// ---------- Cámara ----------
+function setupCam(el,p){
+  const c=p.cam||{},key=JSON.stringify([c.type,c.url,c.snapshot,c.webrtc,p.online]);
+  if(el.dataset.camkey===key)return;el.dataset.camkey=key;
+  const q=n=>$(`[data-k="${n}"]`,el),img=q('camimg'),vid=q('camvid'),note=q('camnote');
+  if(el._cam){clearInterval(el._cam.t);try{el._cam.pc&&el._cam.pc.close()}catch(e){}}
+  el._cam={};img.style.display=vid.style.display='none';img.removeAttribute('src');vid.srcObject=null;
+  const say=(t,hide)=>{note.textContent=t;note.classList.toggle('hide',!!hide)};
+  const base=API+'/cam/'+p.id;
+  if(c.type==='demo'){say('',true);let d=$('.camdemo',el);if(!d){d=document.createElement('div');d.className='camdemo';d.innerHTML='<i>● EN VIVO · DEMO</i><b></b>';$('.cam',el).appendChild(d)}d.style.display='block';return}
+  const dd=$('.camdemo',el);if(dd)dd.style.display='none';
+  if(c.type==='mjpeg'){say('Conectando…');img.onload=()=>{say('',true);img.style.display='block'};img.onerror=()=>say('No se pudo abrir el video de la cámara.');img.src=base+'/stream'}
+  else if(c.type==='snapshot'){say('Conectando…');const f=()=>{img.src=base+'/snapshot?'+Date.now()};img.onload=()=>{say('',true);img.style.display='block'};f();el._cam.t=setInterval(f,1200)}
+  else if(c.type==='webrtc'){say('Conectando cámara (WebRTC)…');startRTC(el,p.id,vid,say)}
+  else if(!p.online)say('Impresora sin conexión.');
+  else say(c.tried&&c.tried.length?'No se detectó la cámara automáticamente. Puedes poner su URL en config.json (camera_url) o abrir Fluidd. Probé: '+c.tried.slice(0,4).join(' · '):'Buscando cámara…');
+}
+async function startRTC(el,id,vid,say){
+  try{
+    const pc=new RTCPeerConnection({iceServers:[]});el._cam.pc=pc;
+    pc.addTransceiver('video',{direction:'recvonly'});
+    pc.ontrack=e=>{vid.srcObject=e.streams[0];vid.style.display='block';say('',true)};
+    await pc.setLocalDescription(await pc.createOffer());
+    await new Promise(r=>{if(pc.iceGatheringState==='complete')return r();pc.onicegatheringstatechange=()=>pc.iceGatheringState==='complete'&&r();setTimeout(r,2000)});
+    const r=await fetch(API+'/cam/'+id+'/webrtc',{method:'POST',headers:{'Content-Type':'application/sdp'},body:pc.localDescription.sdp});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    await pc.setRemoteDescription({type:'answer',sdp:await r.text()});
+  }catch(e){say('No se pudo iniciar la cámara WebRTC ('+(e.message||e)+'). Ábrela desde Fluidd.')}
+}
+
 const cards={};
 function update(p){
   let el=cards[p.id];
@@ -247,7 +283,7 @@ function update(p){
   set('cha',p.chamber?num(p.chamber.c,1)+'°':'—');set('cha_t',p.chamber?.t?'→ '+num(p.chamber.t)+'°':'');
   k('spark').innerHTML=spark(p.series||[]);
   k('cfsbox').innerHTML=slotsHTML(p.extras);
-  if(p.camera&&!el.dataset.cam){el.dataset.cam=1;const im=k('camimg');im.onerror=()=>k('cam').style.display='none';im.onload=()=>k('cam').style.display='block';im.src=p.camera}
+  setupCam(el,p);
   const t=p.totals||{};
   k('totals').innerHTML=[['Trabajos',t.total_jobs],['Horas impresas',t.total_print_time!=null?(t.total_print_time/3600).toFixed(1)+' h':'—'],
     ['Filamento total',t.total_filament_used!=null?(t.total_filament_used/1000).toFixed(0)+' m · '+(grams(t.total_filament_used)/1000).toFixed(2)+' kg':'—'],
@@ -283,7 +319,7 @@ function demoData(){
     nozzle:{c:printing?215+Math.sin(t)*.8:30,t:printing?215:0},bed:{c:printing?60+Math.sin(t*.7)*.3:31,t:printing?60:0},chamber:{c:printing?34+prog*6:29,t:0},
     speed:printing?150+Math.sin(t)*30:0,fan:printing?.7:0,z:prog*48,filament_mm:prog*18500,
     extras:{cfs:{temperature:31.5,humidity:24+i*3,slots}},history:hist,totals:{total_jobs:87-i*12,total_print_time:600000-i*85000,total_filament_used:1.9e6-i*3e5,longest_job:52000},
-    fluidd:'#',series:[]});
+    fluidd:'#',series:[],cam:{type:'demo'}});
   return {demo:true,printers:[mk(0,'SparkX i7 #1',true,(t*.004)%1,'Soporte_auriculares_PLA.gcode'),mk(1,'SparkX i7 #2',(Math.floor(t/40)%2)===0,((t*.004+.37)%1),'Engranaje_planetario_0.2mm.gcode')]}}
 const SER={};
 async function getStatus(){

@@ -26,6 +26,55 @@ def q(names):
     return "/printer/objects/query?" + "&".join(urllib.parse.quote(n) for n in names)
 
 
+def _open(url, timeout=3, data=None, headers=None):
+    return urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers or {}), timeout=timeout)
+
+
+def discover_cam(p, cam):
+    """Busca la camara: lista de Moonraker + rutas habituales. Rellena `cam` in situ."""
+    cam["busy"] = True
+    ip, fp = p["ip"], p.get("fluidd_port", 4408)
+    base = f"http://{ip}:{fp}"
+    absu = lambda u: None if not u else (u if u.startswith("http") else base + (u if u.startswith("/") else "/" + u))
+    stream, snap, rtc, tried, listed = [], [], [], [], []
+    if p.get("camera_url"):
+        stream.append(p["camera_url"])
+    try:
+        for w in get(p, "/server/webcams/list")["webcams"]:
+            listed.append({k: w.get(k) for k in ("name", "service", "stream_url", "snapshot_url")})
+            svc, su, sn = (w.get("service") or "").lower(), absu(w.get("stream_url")), absu(w.get("snapshot_url"))
+            (rtc if "webrtc" in svc else stream).append(su) if su else None
+            if sn:
+                snap.append(sn)
+    except Exception as e:
+        tried.append(f"webcams/list: {str(e)[:60]}")
+    stream += [f"http://{ip}:8080/?action=stream", f"{base}/webcam/?action=stream"]
+    snap += [f"http://{ip}:8080/?action=snapshot", f"{base}/webcam/?action=snapshot"]
+    rtc += [f"http://{ip}:8000/call/webrtc_local"]
+    found = {"type": None, "url": None, "snapshot": None, "webrtc": None}
+    for u in dict.fromkeys(stream):
+        try:
+            r = _open(u, 3)
+            ct = (r.headers.get("Content-Type") or "").lower(); r.close()
+            tried.append(f"{u} -> {ct or 'ok'}")
+            if "multipart" in ct:
+                found.update(type="mjpeg", url=u); break
+        except Exception as e:
+            tried.append(f"{u} -> {str(e)[:50]}")
+    if not found["type"]:
+        for u in dict.fromkeys(snap):
+            try:
+                r = _open(u, 3); ct = (r.headers.get("Content-Type") or "").lower(); r.close()
+                tried.append(f"{u} -> {ct or 'ok'}")
+                if ct.startswith("image"):
+                    found.update(type="snapshot", snapshot=u); break
+            except Exception as e:
+                tried.append(f"{u} -> {str(e)[:50]}")
+    if not found["type"] and rtc:
+        found.update(type="webrtc", webrtc=rtc[0])
+    cam.clear(); cam.update(found, tried=tried, listed=listed, busy=False, ts=time.time())
+
+
 def normalize(p, st, extras, hist, totals, cam, hist_series):
     ps, ds, vs = st.get("print_stats", {}), st.get("display_status", {}), st.get("virtual_sdcard", {})
     ex, bed = st.get("extruder", {}), st.get("heater_bed", {})
@@ -54,14 +103,14 @@ def normalize(p, st, extras, hist, totals, cam, hist_series):
         "speed_factor": gm.get("speed_factor"), "extrude_factor": gm.get("extrude_factor"),
         "fan": fan.get("speed"), "z": pos[2] if len(pos) > 2 else None,
         "filament_mm": ps.get("filament_used", 0),
-        "extras": extras, "history": hist, "totals": totals, "camera": cam,
+        "extras": extras, "history": hist, "totals": totals, "cam": {k: v for k, v in (cam or {}).items() if k != "busy"},
         "fluidd": f"http://{p['ip']}:{p.get('fluidd_port', 4408)}",
         "series": list(hist_series), "ts": time.time(),
     }
 
 
 def poll_real(p):
-    series, objs, last_list, hist, totals, last_h, cam = [], None, 0, [], {}, 0, p.get("camera_url") or None
+    series, objs, last_list, hist, totals, last_h, last_cam, cam = [], None, 0, [], {}, 0, 0, {"type": None, "tried": []}
     while True:
         try:
             now = time.time()
@@ -79,15 +128,10 @@ def poll_real(p):
                     totals = get(p, "/server/history/totals")["job_totals"]
                 except Exception:
                     pass
-                if not cam:
-                    try:
-                        w = get(p, "/server/webcams/list")["webcams"]
-                        if w:
-                            u = w[0].get("stream_url", "")
-                            cam = u if u.startswith("http") else f"http://{p['ip']}:{p.get('fluidd_port', 4408)}{u}"
-                    except Exception:
-                        pass
                 last_h = now
+            if not cam.get("busy") and ((not cam.get("type") and now - last_cam > 60) or now - last_cam > 600):
+                last_cam = now
+                threading.Thread(target=discover_cam, args=(p, cam), daemon=True).start()
             e, b = data.get("extruder", {}), data.get("heater_bed", {})
             ch = next((d.get("temperature") for n, d in extras.items() if "chamber" in n.lower() and isinstance(d, dict)), None)
             series.append([e.get("temperature"), b.get("temperature"), ch]); series[:] = series[-150:]
@@ -143,7 +187,7 @@ def poll_demo(p, idx):
               "motion_report": {"live_velocity": random.uniform(120, 190) if printing else 0, "live_extruder_velocity": random.uniform(4, 9) if printing else 0}}
         extras = {"heater_generic chamber_heater": {"temperature": ch, "target": 0},
                   "cfs": {"temperature": 31.5, "humidity": 24 + idx * 3, "slots": slots}}
-        s = normalize(p, st, extras, hist, totals, None, series)
+        s = normalize(p, st, extras, hist, totals, {"type": "demo"}, series)
         with LOCK:
             STATE[p["id"]] = s
         time.sleep(CFG.get("poll_seconds", 2))
@@ -159,9 +203,47 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", "*"); self.send_header("Access-Control-Allow-Private-Network", "true"); self.end_headers()
         self.wfile.write(b)
 
+    def cam_info(self, pid):
+        with LOCK:
+            return (STATE.get(pid) or {}).get("cam") or {}
+
+    def cam_proxy(self, path):
+        try:
+            _, _, pid, kind = path.split("/")[:4]
+            c = self.cam_info(pid)
+            url = c.get("url") if kind == "stream" else c.get("snapshot") or c.get("url")
+            if not url:
+                return self.send(404, '{"error":"sin camara"}')
+            r = _open(url, 5)
+            self.send_response(200)
+            self.send_header("Content-Type", r.headers.get("Content-Type", "image/jpeg"))
+            self.send_header("Cache-Control", "no-store"); self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+            while True:
+                b = r.read(16384)
+                if not b:
+                    break
+                self.wfile.write(b)
+                if kind == "snapshot":
+                    break
+        except Exception:
+            pass
+
+    def do_POST(self):
+        try:
+            _, _, pid, kind = self.path.split("/")[:4]
+            c = self.cam_info(pid)
+            n = int(self.headers.get("Content-Length", 0)); body = self.rfile.read(n)
+            if kind != "webrtc" or not c.get("webrtc"):
+                return self.send(404, '{"error":"sin webrtc"}')
+            r = _open(c["webrtc"], 8, data=body, headers={"Content-Type": "application/sdp"})
+            self.send(200, r.read(), "application/sdp")
+        except Exception as e:
+            self.send(502, json.dumps({"error": str(e)[:100]}))
+
     def do_OPTIONS(self):
         self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", "*"); self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
+        self.send_header("Access-Control-Allow-Origin", "*"); self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "*"); self.send_header("Access-Control-Allow-Private-Network", "true")
         self.send_header("Content-Length", "0"); self.end_headers()
 
@@ -171,6 +253,8 @@ class H(BaseHTTPRequestHandler):
             self.send(200, open(os.path.join(BASE, "index.html"), "rb").read(), "text/html")
         elif u.path == "/three.min.js":
             self.send(200, open(os.path.join(BASE, "three.min.js"), "rb").read(), "application/javascript")
+        elif u.path.startswith("/cam/"):
+            self.cam_proxy(u.path)
         elif u.path == "/api/status":
             with LOCK:
                 self.send(200, json.dumps({"demo": DEMO, "printers": [STATE.get(p["id"], {"id": p["id"], "name": p["name"], "online": False, "state": "offline", "error": "Conectando..."}) for p in CFG["printers"]]}))
