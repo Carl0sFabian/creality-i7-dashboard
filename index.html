@@ -369,7 +369,7 @@ async function getStatus(){
     try{const r=await fetch(API+'/api/status',{cache:'no-store'});if(r.ok)return await r.json()}catch(e){}
     if(!ON_PAGES)throw new Error('sin servidor')
     if(!DIAG.done){DIAG.done=true;const p=getPrinters()[0];
-      try{await fetch(`http://${hp(p.ip)}/server/info`,{mode:'no-cors',targetAddressSpace:'local',signal:AbortSignal.timeout(3500)});DIAG.msg='la impresora SÍ responde, pero no permite este sitio (CORS de Moonraker)'}
+      try{const o={mode:'no-cors',signal:AbortSignal.timeout(3500)};if(!/^(127\.|localhost)/.test(p.ip))o.targetAddressSpace='local';await fetch(`http://${hp(p.ip)}/server/info`,o);DIAG.msg='la impresora SÍ responde, pero no permite este sitio (CORS de Moonraker)'}
       catch(e){DIAG.msg='el navegador no pudo llegar a la impresora (permiso de red local denegado, IP incorrecta o impresora apagada)'}}}
   const d=demoData();d.printers.forEach(p=>{const s=SER[p.id]=SER[p.id]||[];s.push([p.nozzle.c,p.bed.c,p.chamber.c]);if(s.length>150)s.shift();p.series=s});return d}
 async function tick(){
