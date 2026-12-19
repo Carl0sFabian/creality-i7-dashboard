@@ -20,6 +20,17 @@ main{padding:20px 24px;max-width:1500px;margin:auto}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px}
 .kpi b{display:block;font-size:24px;font-weight:650;font-variant-numeric:tabular-nums}
 .kpi span{color:var(--mut);font-size:12px}
+.room{margin-bottom:18px}
+.roomhost{position:relative;height:500px;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#0e1116;cursor:grab}
+.roomhost canvas{width:100%;height:100%;display:block}
+.roomhint{position:absolute;left:12px;bottom:10px;font-size:11px;color:#c7ced9;background:#0009;padding:3px 9px;border-radius:8px;pointer-events:none}
+@keyframes flash{0%{box-shadow:0 0 0 3px var(--acc)}100%{box-shadow:0 0 0 0 transparent}}
+.card.flash{animation:flash 1.4s ease-out}
+.modal{position:fixed;inset:0;background:#000c;display:none;z-index:50;overflow:auto;padding:56px 16px 24px}
+.modal.on{display:block}
+.mx{position:fixed;top:12px;right:18px;z-index:51;background:var(--card2);color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:6px 14px;cursor:pointer;font-size:13px}
+.mbody .card{max-width:960px;margin:0 auto}
+.mbody .v3d{height:300px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(520px,1fr));gap:16px}
 @media(max-width:600px){.grid{grid-template-columns:1fr}main{padding:12px}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:14px}
@@ -82,8 +93,10 @@ td{padding:8px;border-top:1px solid var(--line);font-variant-numeric:tabular-num
   <h1>Panel Creality SparkX i7</h1><span id="demo" class="demo" hidden>DEMO</span><button id="cfg" title="Cambiar IP de las impresoras" style="display:none;background:none;border:1px solid var(--line);color:var(--mut);border-radius:6px;padding:2px 8px;cursor:pointer" onclick="editPrinters()">⚙ IP impresoras</button>
   <div class="sp"></div><div class="clock" id="clock"></div>
 </header>
+<div class="modal" id="modal"><button class="mx" onclick="closeCard()">✕ Cerrar</button><div class="mbody" id="mbody"></div></div>
 <main>
   <section class="kpis" id="kpis"></section>
+  <section class="room"><div class="roomhost" id="room"><canvas></canvas><div class="roomhint">Sala 3D · arrastra para girar · rueda para acercar · clic en una impresora para ver su cámara y detalles</div></div></section>
   <section class="grid" id="grid"></section>
   <section class="panel"><p class="sec">Últimos trabajos (ambas impresoras)</p>
     <table><thead><tr><th>Impresora</th><th>Archivo</th><th>Estado</th><th>Duración</th><th>Filamento</th><th>Finalizó</th></tr></thead><tbody id="jobs"></tbody></table>
@@ -91,6 +104,7 @@ td{padding:8px;border-top:1px solid var(--line);font-variant-numeric:tabular-num
 </main>
 <script src="three.min.js"></script>
 <script>
+let ROOM=null;
 const $=(s,r=document)=>r.querySelector(s);
 const SL={printing:'Imprimiendo',standby:'En espera',paused:'En pausa',complete:'Terminado',cancelled:'Cancelado',error:'Error',offline:'Sin conexión'};
 const num=(v,d=0)=>(v==null||isNaN(v))?'—':Number(v).toFixed(d);
@@ -228,7 +242,7 @@ function makeViewer(host){
       cam.position.set(0,40,90);cam.lookAt(0,17,0);rd.render(sc,cam)}
   };
   viewers.push(api);return api}
-(function loop(t){viewers.forEach(v=>v.draw(t/1000));requestAnimationFrame(loop)})(0);
+(function loop(t){viewers.forEach(v=>v.draw(t/1000));if(ROOM)ROOM.draw(t/1000);requestAnimationFrame(loop)})(0);
 
 
 // ---------- Cámara ----------
@@ -261,6 +275,114 @@ async function startRTC(el,id,vid,say){
     await pc.setRemoteDescription({type:'answer',sdp:await r.text()});
   }catch(e){say('No se pudo iniciar la cámara WebRTC ('+(e.message||e)+'). Ábrela desde Fluidd.')}
 }
+
+
+// ---------- Sala 3D (gemelo digital) ----------
+function makeRoom(host,n){
+  if(!window.THREE)return null;
+  const T=THREE,canvas=host.querySelector('canvas');
+  const rd=new T.WebGLRenderer({canvas,antialias:true});rd.setPixelRatio(Math.min(devicePixelRatio,2));rd.setClearColor(0x0e1116);
+  const sc=new T.Scene();sc.fog=new T.Fog(0x0e1116,28,52);
+  const cam=new T.PerspectiveCamera(38,1,.1,100);
+  sc.add(new T.HemisphereLight(0xffffff,0x6a7380,.95));const dl=new T.DirectionalLight(0xfff2dd,.75);dl.position.set(4,9,9);sc.add(dl);
+  const M=(c,o)=>new T.MeshStandardMaterial(Object.assign({color:c,roughness:.7,metalness:.05},o||{}));
+  const B=(w,h,d)=>new T.BoxGeometry(w,h,d);
+  const add=(g,m,x,y,z,par)=>{const o=new T.Mesh(g,m);o.position.set(x,y,z);(par||sc).add(o);return o};
+  const RW=16,RD=9,RH=9.4,LS=2.6;
+  add(B(RW,.1,RD),M(0xb4b9c1,{roughness:.9}),0,-.05,0);
+  add(B(RW,RH,.1),M(0xd8d2c7),0,RH/2,-RD/2);
+  add(B(.1,RH,RD),M(0xcfc9be),-RW/2,RH/2,0);add(B(.1,RH,RD),M(0xcfc9be),RW/2,RH/2,0);
+  add(B(RW,.1,RD),M(0xe9e6df),0,RH,0);
+  [-4.8,0,4.8].forEach(x=>add(B(.3,.05,RD*.8),M(0xffffff,{emissive:0xffffff,emissiveIntensity:1}),x,RH-.08,0));
+  add(B(RW,.25,.12),M(0x9aa0a8),0,.125,-RD/2+.06);
+  // letrero
+  {const c=document.createElement('canvas');c.width=1024;c.height=120;const x=c.getContext('2d');x.fillStyle='#1b2028';x.fillRect(0,0,1024,120);x.fillStyle='#3dd6c6';x.font='700 58px system-ui,sans-serif';x.textAlign='center';x.fillText('SALA DE IMPRESIÓN 3D',512,78);
+   add(new T.PlaneGeometry(6.4,.75),new T.MeshBasicMaterial({map:new T.CanvasTexture(c)}),0,8.7,-RD/2+.07)}
+  const dark=M(0x2a2e35,{metalness:.4,roughness:.5}),board=M(0x3a3f48,{roughness:.6});
+  const RZ=-RD/2+1.3,RX=[-3.35,3.35],LV=i=>.19+i*LS;
+  RX.forEach(cx=>{const g=new T.Group();g.position.set(cx,0,RZ);sc.add(g);
+    [-1,1].forEach(sx=>[-1,1].forEach(sz=>add(B(.12,3*LS+.5,.12),dark,sx*2.89,(3*LS+.5)/2,sz*1.04,g)));
+    for(let i=0;i<4;i++)add(B(5.9,.08,2.2),board,0,.15+i*LS,0,g)});
+  // impresora miniatura
+  const wh=M(0xeceff2,{roughness:.4}),gr=M(0x8c95a3,{metalness:.5}),dk=M(0x2a2f38);
+  function mini(){const g=new T.Group();
+    add(B(2.2,.35,2),dk,0,.175,0,g);
+    const ledMat=M(0x6f8bb3,{emissive:0x6f8bb3,emissiveIntensity:1});add(B(1.6,.05,.05),ledMat,0,.12,1.02,g);
+    const bed=new T.Group();bed.position.y=.35;g.add(bed);const bedMat=M(0x3a3f4a,{emissive:0xff3b1f,emissiveIntensity:0});
+    add(B(1.7,.07,1.7),bedMat,0,.04,0,bed);
+    const partMat=M(0x3dd6c6,{roughness:.35});const pg=new T.CylinderGeometry(.34,.4,1,24);pg.translate(0,.5,0);const part=add(pg,partMat,0,.08,0,bed);part.scale.y=.01;
+    [-1,1].forEach(s=>add(B(.2,1.2,.26),wh,s*1.0,.95,-.55,g));add(B(2.2,.2,.26),wh,0,1.55,-.55,g);
+    const rail=new T.Group();g.add(rail);add(B(2,.16,.16),gr,0,0,-.55,rail);
+    const head=new T.Group();rail.add(head);add(B(.45,.4,.4),dk,0,.1,-.4,head);add(B(.47,.08,.42),M(0x3dd6c6,{emissive:0x3dd6c6,emissiveIntensity:.5}),0,.34,-.4,head);
+    const noz=add(new T.ConeGeometry(.07,.16,12),M(0xb08a5c,{metalness:.8}),0,-.16,-.4,head);noz.rotation.x=Math.PI;
+    return {g,bed,bedMat,part,partMat,rail,head,ledMat}}
+  // panel flotante con datos
+  function panel(){const c=document.createElement('canvas');c.width=512;c.height=150;const tx=new T.CanvasTexture(c);
+    const m=add(new T.PlaneGeometry(2.7,.79),new T.MeshBasicMaterial({map:tx,transparent:true}),0,0,0);return {c,tx,m,key:''}}
+  const SC={printing:'#3ecf7a',paused:'#f0b43c',error:'#ef5b5b',offline:'#ef5b5b',complete:'#3dd6c6',standby:'#6f8bb3',cancelled:'#6f8bb3'};
+  function drawPanel(pn,p){
+    const st=p.online===false?'offline':(p.state||'standby'),pr=Math.round((p.progress||0)*100);
+    const key=[p.name,st,pr,Math.round(p.nozzle?.c||0),Math.round(p.bed?.c||0),p.filename].join('|');if(pn.key===key)return;pn.key=key;
+    const x=pn.c.getContext('2d'),col=SC[st]||'#6f8bb3';x.clearRect(0,0,512,150);
+    x.fillStyle='rgba(14,17,22,.9)';x.beginPath();x.roundRect?x.roundRect(2,2,508,146,16):x.rect(2,2,508,146);x.fill();x.lineWidth=4;x.strokeStyle=col;x.stroke();
+    x.fillStyle='#e8ecf1';x.font='700 30px system-ui,sans-serif';x.textAlign='left';x.fillText(p.name||'',20,40);
+    x.fillStyle=col;x.font='700 22px system-ui,sans-serif';x.textAlign='right';x.fillText((SL[st]||st).toUpperCase(),492,38);
+    x.fillStyle='#2a313c';x.fillRect(20,56,472,20);x.fillStyle='#3ecf7a';x.fillRect(20,56,472*(p.progress||0),20);
+    x.fillStyle='#fff';x.font='700 18px system-ui,sans-serif';x.textAlign='center';x.fillText(pr+'%',256,72);
+    x.fillStyle='#aab3c0';x.font='20px system-ui,sans-serif';x.textAlign='left';
+    x.fillText(`Boq ${num(p.nozzle?.c)}°  Cama ${num(p.bed?.c)}°`+(p.total_layer?`  Capa ${p.layer||0}/${p.total_layer}`:''),20,104);
+    x.fillStyle='#7f8a99';x.font='18px system-ui,sans-serif';x.fillText(((p.filename||'Sin trabajo')+'').split('/').pop().slice(0,38),20,134);
+    pn.tx.needsUpdate=true}
+  // casillas
+  const slots=[];for(const r of [0,1])for(const lv of [1,2,0])for(const c of [0,1])slots.push({r,lv,c,x:RX[r]+(c?1.45:-1.45),y:LV(lv),z:RZ});
+  const items=[];
+  for(let i=0;i<n&&i<slots.length;i++){const s=slots[i],m=mini();m.g.position.set(s.x,s.y,s.z);sc.add(m.g);
+    const pn=panel();pn.m.position.set(s.x,s.y+2.0,s.z+1.0);items.push({m,pn,i,s})}
+  // decoracion en casillas libres
+  const cols=[0xff6b6b,0x4dabf7,0xffd43b,0x69db7c,0xf783ac,0xffffff,0x9775fa];
+  for(let i=n;i<slots.length;i++){const s=slots[i];
+    for(let k=0;k<3;k++){const sp=new T.Mesh(new T.CylinderGeometry(.36,.36,.28,20),M(cols[(i*3+k)%cols.length]));sp.rotation.x=Math.PI/2;sp.position.set(s.x-.8+k*.8,s.y+.36,s.z+(k%2?.3:-.2));sc.add(sp)}
+    if(i%3===0)add(B(1.3,.7,.9),M(0xb08a5c,{roughness:.9}),s.x,s.y+.39,s.z-.55)}
+  // control de camara
+  let yaw=0,pitch=.13,dist=11.5,drag=false,mv=0,lx=0,ly=0,data=[];const tgt=new T.Vector3(0,3.9,-1.5);
+  const ray=new T.Raycaster(),mouse=new T.Vector2();
+  host.addEventListener('pointerdown',e=>{drag=true;mv=0;lx=e.clientX;ly=e.clientY;host.setPointerCapture(e.pointerId)});
+  host.addEventListener('pointerup',e=>{drag=false;if(mv<5)pick(e,true)});
+  host.addEventListener('pointermove',e=>{if(drag){mv+=Math.abs(e.clientX-lx)+Math.abs(e.clientY-ly);yaw=Math.max(-1,Math.min(1,yaw-(e.clientX-lx)*.005));pitch=Math.max(-.05,Math.min(.5,pitch+(e.clientY-ly)*.003));lx=e.clientX;ly=e.clientY}else pick(e,false)});
+  host.addEventListener('wheel',e=>{e.preventDefault();dist=Math.max(7,Math.min(20,dist+e.deltaY*.01))},{passive:false});
+  function pick(e,click){const r=host.getBoundingClientRect();mouse.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(mouse,cam);
+    const hit=ray.intersectObjects(items.map(i=>i.m.g),true)[0];let it=null;if(hit){let o=hit.object;while(o&&!items.some(i=>i.m.g===o))o=o.parent;it=items.find(i=>i.m.g===o)}
+    host.style.cursor=it?'pointer':(drag?'grabbing':'grab');
+    if(click&&it&&data[it.i])openCard(data[it.i].id)}
+  const api={
+    proj(i){const it=items[i];if(!it)return null;const v=new T.Vector3(it.s.x,it.s.y+.6,it.s.z).project(cam),r=host.getBoundingClientRect();return [r.left+(v.x+1)/2*r.width,r.top+(1-v.y)/2*r.height]},
+    set(ps){data=ps;items.forEach(it=>{const p=ps[it.i];if(p)drawPanel(it.pn,p)})},
+    draw(t){
+      const w=host.clientWidth,h=host.clientHeight;if(rd.domElement.width!==Math.floor(w*rd.getPixelRatio())||rd.domElement.height!==Math.floor(h*rd.getPixelRatio())){rd.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+      const a=yaw+(drag?0:Math.sin(t*.12)*.08);
+      cam.position.set(tgt.x+Math.sin(a)*dist*Math.cos(pitch),tgt.y+Math.sin(pitch)*dist+.6,tgt.z+Math.cos(a)*dist*Math.cos(pitch));cam.lookAt(tgt);
+      items.forEach(it=>{const p=data[it.i];if(!p)return;const st=p.online===false?'offline':(p.state||'standby'),m=it.m,printing=st==='printing',pr=p.progress||0;
+        const ph=(pr>0&&st!=='standby'&&st!=='offline')?Math.max(.05,pr*1.0):.01;m.part.scale.y+=(ph-m.part.scale.y)*.05;
+        m.head.position.x+=((printing?Math.sin(t*2.2+it.i)*.55:0)-m.head.position.x)*.1;
+        m.bed.position.z=printing?Math.sin(t*.9+it.i)*.18:m.bed.position.z*.92;
+        m.rail.position.y+=((.55+m.part.scale.y+.25)-m.rail.position.y)*.08;
+        m.bedMat.emissiveIntensity=(p.bed?.c>35)?Math.min(1,p.bed.c/70)*.5:0;
+        const lc=new T.Color(SC[st]||'#6f8bb3');m.ledMat.color.copy(lc);m.ledMat.emissive.copy(lc);m.ledMat.emissiveIntensity=printing?.7+.3*Math.sin(t*3):1});
+      rd.render(sc,cam)}
+  };
+  return api}
+
+
+let OPEN=null;
+function openCard(id){
+  const el=cards[id];if(!el||OPEN)return;
+  OPEN={id,ph:document.createComment('card-'+id)};el.parentNode.insertBefore(OPEN.ph,el);
+  $('#mbody').appendChild(el);$('#modal').classList.add('on');$('#modal').scrollTop=0;document.body.style.overflow='hidden'}
+function closeCard(){
+  if(!OPEN)return;const el=cards[OPEN.id];OPEN.ph.parentNode.insertBefore(el,OPEN.ph);OPEN.ph.remove();OPEN=null;
+  $('#modal').classList.remove('on');document.body.style.overflow=''}
+addEventListener('keydown',e=>{if(e.key==='Escape')closeCard()});
+$('#modal').addEventListener('click',e=>{if(e.target.id==='modal'||e.target.id==='mbody')closeCard()});
 
 const cards={};
 function update(p){
@@ -377,6 +499,7 @@ async function tick(){
     const dm=$('#demo');dm.hidden=!(d.demo||d.mode==='direct');
     if(d.mode==='direct'){dm.textContent='CONECTADO DIRECTO';dm.style.background='var(--ok)'}
     else if(d.demo){dm.style.background='';dm.textContent=ON_PAGES?('DEMO — '+(DIAG.msg||'conectando…')):'DEMO'}d.printers.forEach(update);kpis(d.printers);jobs(d.printers);
+    if(!ROOM&&window.THREE)ROOM=makeRoom($('#room'),d.printers.length);if(ROOM)ROOM.set(d.printers);
     $('#clock').textContent='Actualizado '+new Date().toLocaleTimeString('es')}
   catch(e){$('#clock').textContent='Servidor del panel no responde…'}
 }
